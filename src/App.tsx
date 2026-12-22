@@ -18,8 +18,6 @@ import {
   FACILITY_CATEGORIES, analyseFacilities, facilityRadiusKm, fetchFacilities, type FacilityCategory, type FacilityImpact,
 } from './science/facilities.ts'
 import { FacilityIcon, FacilityPanel, type FacilityState } from './FacilityUI.tsx'
-import GbPanel from './GbPanel.tsx'
-import { loadGbModel, type GbModel } from './science/gb.ts'
 import {
   ALERT_COLORS, MAP_STYLE, circleGeoJSON, dmgColor, formatArea, formatCount, formatDuration, formatUsd,
   magnitudeCategory, mmiColor, mono,
@@ -129,9 +127,7 @@ export default function App() {
   const [selFac, setSelFac] = useState<{ cat: FacilityCategory; id: string } | null>(null)
   const facRun = useRef(0)
 
-  const [gbModel, setGbModel] = useState<GbModel | null>(null)
   useEffect(() => { loadFaults().then(setFaults).catch(() => setFaultsMissing(true)) }, [])
-  useEffect(() => { loadGbModel().then(setGbModel) }, [])
 
   const resetOutputs = () => { facRun.current++; setFacOpen({}); setFacState({}); setSelFac(null); setResults(null); setShowInfra(false); setSelectedSite(null); setRecur(null); setRecurErr(null); setError(null) }
   const handleMapClick = useCallback((e: MapMouseEvent) => {
@@ -464,7 +460,6 @@ export default function App() {
                         <p className="text-3xl font-black leading-none mt-1" style={{ color: '#f97316', ...mono }}>~{formatCount(results.injuries)}</p>
                         <p className="text-xs text-muted-foreground mt-1">{formatCount(results.injuriesRange.low)} – {formatCount(results.injuriesRange.high)} · ≈35 injured per death (PAGER has no injury model)</p>
                       </div>
-                      {gbModel && <div className="mt-3"><GbPanel model={gbModel} result={results} /></div>}
                       <p className="text-xs text-muted-foreground mt-2">Ranges are 80 % intervals of a lognormal loss distribution; real casualty counts can fall well outside them, especially for single-building failures.</p>
                     </div>
 
@@ -598,7 +593,6 @@ export default function App() {
                       <p><b className="text-foreground">Population:</b> 2020 Census block groups (TIGERweb), counted within the MMI ≥ IV–V footprint (max 250 km).</p>
                       <p><b className="text-foreground">Losses:</b> USGS PAGER empirical model (Jaiswal &amp; Wald 2010/2013), US parameters; GDP per capita {GDP_YEAR} (World Bank). PAGER alert colours follow its 1/100/1000-death and $1M/$100M/$1B thresholds.</p>
                       <p><b className="text-foreground">Generalisations:</b> time-of-day occupancy factor; injuries ≈ 35× deaths; coarse regional Vs30; infrastructure damage curve and inventory values are illustrative.</p>
-                      {gbModel && <p><b className="text-foreground">Machine learning:</b> a gradient-boosting model (scikit-learn, exported to JSON and run in your browser) learns corrections to PAGER's death estimate from {gbModel.training.events_used.toLocaleString()} real earthquakes in the USGS PAGER ExpoCat ({gbModel.training.years[0]}–{gbModel.training.years[1]}). Validated on held-out years and by grouped cross-validation against PAGER; metrics are shown in the ML panel. Source and code: ml/ folder.</p>}
                       <p><b className="text-foreground">Facilities:</b> hospitals, fire/EMS and ambulance stations, police stations and city/town halls come live from The National Map Structures service (USGS). The nearest 25 are shown; damage is the generic MMI→damage-ratio curve at each location, not building-specific.</p>
                       <p><b className="text-foreground">Not modelled:</b> building inventory, fires, tsunami, liquefaction/landslides, aftershocks, directivity, basin effects, response and healthcare capacity.</p>
                     </div>
