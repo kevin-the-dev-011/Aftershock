@@ -6,6 +6,8 @@ import { fitGR, decluster, roundMag, analyseRecurrence, completenessMag } from '
 import { nearestPlausibleFaults, parseFaults } from '../src/science/faults.ts'
 import { simulate, computeFromPopulation } from '../src/science/simulate.ts'
 import { estimatePopulation, fetchCensusBlockGroups } from '../src/science/population.ts'
+import { analyseFacilities, fetchFacilities, facilityRadiusKm } from '../src/science/facilities.ts'
+import { makeRupture } from '../src/science/gmpe.ts'
 
 let n = 0
 const t = (name: string, fn: () => void | Promise<void>) => Promise.resolve(fn()).then(() => { n++; console.log('ok  ', name) })
@@ -138,6 +140,29 @@ await t('scenario sanity: bigger M => more exposure/loss; deeper => less', () =>
   assert.ok(c.deaths < b.deaths)
   assert.ok(b.deathsRange.low < b.deaths && b.deathsRange.high > b.deaths)
   assert.ok(b.radiiKm[5] > b.radiiKm[6] && b.radiiKm[6] > b.radiiKm[7])
+})
+
+
+await t('facilities: query params, paging, alt-layer fallback, nearest-N + damage ordering (mock)', async () => {
+  const orig = globalThis.fetch
+  const calls: string[] = []
+  globalThis.fetch = (async (u: string) => {
+    const url = new URL(u); calls.push(url.pathname + '?off=' + url.searchParams.get('resultOffset'))
+    if (url.pathname.endsWith('/16/query')) return new Response(JSON.stringify({ error: { message: 'boom' } }))   // primary fails -> alt 51
+    const page0 = url.searchParams.get('resultOffset') === '0'
+    const mk = (i: number, dx: number) => ({ attributes: { OBJECTID: i, NAME: 'F' + i, ADDRESS: '1 Main', CITY: 'X', STATE: 'CA' }, geometry: { x: -118.25 + dx, y: 34.05 } })
+    return new Response(JSON.stringify({ features: page0 ? [mk(1, 0.3), mk(2, 0.01)] : [mk(3, 0.05)], exceededTransferLimit: page0 }))
+  }) as any
+  try {
+    const raw = await fetchFacilities('ems', { lat: 34.05, lng: -118.25 }, 50)
+    assert.ok(calls.some((c) => c.includes('/51/query')), 'alt layer used')
+    assert.ok(raw.length >= 3 && raw[0].kind.length > 0)
+    const rup = makeRupture({ lat: 34.05, lng: -118.25, magnitude: 7, depthKm: 10 })
+    const sum = analyseFacilities(rup, raw, 50, 2)
+    assert.equal(sum.items.length, 2); assert.ok(sum.items[0].distKm <= sum.items[1].distKm)
+    assert.ok(sum.items[0].dmgPct >= sum.items[1].dmgPct && sum.totalFound >= 3)
+    assert.equal(facilityRadiusKm(5), 25); assert.equal(facilityRadiusKm(500), 100)
+  } finally { globalThis.fetch = orig }
 })
 
 console.log(`\n${n} tests passed`)
