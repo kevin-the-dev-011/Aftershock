@@ -148,15 +148,17 @@ await t('facilities: query params, paging, alt-layer fallback, nearest-N + damag
   const calls: string[] = []
   globalThis.fetch = (async (u: string) => {
     const url = new URL(u); calls.push(url.pathname + '?off=' + url.searchParams.get('resultOffset'))
-    if (url.pathname.endsWith('/16/query')) return new Response(JSON.stringify({ error: { message: 'boom' } }))   // primary fails -> alt 51
+    if (url.pathname.endsWith('/16/query')) return new Response(JSON.stringify({ error: { message: 'boom' } }))   // one copy fails, the other still loads
     const page0 = url.searchParams.get('resultOffset') === '0'
-    const mk = (i: number, dx: number) => ({ attributes: { OBJECTID: i, NAME: 'F' + i, ADDRESS: '1 Main', CITY: 'X', STATE: 'CA' }, geometry: { x: -118.25 + dx, y: 34.05 } })
+    const mk = (i: number, dx: number) => ({ attributes: { OBJECTID: i, Name: 'F' + i, Address: '1 Main', CITY: 'X', STATE: 'CA' }, geometry: { x: -118.25 + dx, y: 34.05 } })
     return new Response(JSON.stringify({ features: page0 ? [mk(1, 0.3), mk(2, 0.01)] : [mk(3, 0.05)], exceededTransferLimit: page0 }))
   }) as any
   try {
     const raw = await fetchFacilities('ems', { lat: 34.05, lng: -118.25 }, 50)
     assert.ok(calls.some((c) => c.includes('/51/query')), 'alt layer used')
     assert.ok(raw.length >= 3 && raw[0].kind.length > 0)
+    assert.ok(raw.every((r) => /^F\d$/.test(r.name)), 'mixed-case NAME key is read')
+    assert.ok(calls.some((c) => c.includes('/15/query')) && calls.some((c) => c.includes('/50/query')), 'both copies queried')
     const rup = makeRupture({ lat: 34.05, lng: -118.25, magnitude: 7, depthKm: 10 })
     const sum = analyseFacilities(rup, raw, 50, 2)
     assert.equal(sum.items.length, 2); assert.ok(sum.items[0].distKm <= sum.items[1].distKm)
