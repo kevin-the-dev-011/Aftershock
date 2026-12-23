@@ -3,8 +3,7 @@
  *   https://carto.nationalmap.gov/arcgis/rest/services/structures/MapServer
  * Queried live from the browser (ArcGIS REST /query, bounding-box envelope, paged at 2000 records).
  *
- * The service lists each layer twice (a "Labels" group and a "Features" group, same data), so every layer has a
- * primary id and an alternate id that is used if the primary request fails.
+ * The service lists each layer twice (a "Labels" group and a "Features" group); both are queried and merged.
  *
  * Damage is NOT facility-specific: shaking at the site (same ground-motion model as the rest of the app) is
  * converted to a generic MMI -> mean damage ratio (see damageRatioAt in simulate.ts). It is an indicator of how
@@ -55,6 +54,16 @@ async function getJson(url: string, signal?: AbortSignal, timeoutMs = 30000): Pr
   }
 }
 
+/** Attribute lookup that ignores key case (ArcGIS returns the schema's spelling, which differs between layers). */
+function attr(a: Record<string, unknown>, key: string): string {
+  const k = Object.keys(a).find((x) => x.toUpperCase() === key)
+  const v = k ? a[k] : undefined
+  return typeof v === 'string' ? v.trim() : v == null ? '' : String(v).trim()
+}
+
+/** Per-layer counts from the most recent load, printed to the browser console for debugging. */
+export const facilityDiagnostics: Record<string, string> = {}
+
 async function queryLayer(layerId: number, kind: string, center: LatLng, radiusKm: number, signal?: AbortSignal): Promise<RawFacility[]> {
   const bb = bboxAround(center, radiusKm)
   const out: RawFacility[] = []
@@ -62,20 +71,22 @@ async function queryLayer(layerId: number, kind: string, center: LatLng, radiusK
   for (let page = 0; page < 5; page++) {
     const qs = new URLSearchParams({
       where: '1=1',
-      geometry: `${bb.west},${bb.south},${bb.east},${bb.north}`,
+      geometry: JSON.stringify({ xmin: bb.west, ymin: bb.south, xmax: bb.east, ymax: bb.north, spatialReference: { wkid: 4326 } }),
       geometryType: 'esriGeometryEnvelope',
       inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects',
-      outFields: 'OBJECTID,NAME,ADDRESS,CITY,STATE',
-      returnGeometry: 'true', orderByFields: 'OBJECTID',
-      resultOffset: String(offset), resultRecordCount: '2000', f: 'json',
+      outFields: '*',
+      returnGeometry: 'true',
+      resultOffset: String(offset), resultRecordCount: '1000', f: 'json',
     })
     const j = await getJson(`${STRUCTURES_URL}/${layerId}/query?${qs}`, signal)
     const feats: any[] = j.features ?? []
     for (const f of feats) {
       const g = f.geometry, a = f.attributes ?? {}
       if (!g || !Number.isFinite(g.x) || !Number.isFinite(g.y)) continue
-      const addr = [a.ADDRESS, a.CITY, a.STATE].filter((s: unknown) => typeof s === 'string' && s.trim()).join(', ')
-      out.push({ id: `${layerId}-${a.OBJECTID}`, name: (a.NAME || 'Unnamed facility').toString().trim(), kind, address: addr, lat: g.y, lng: g.x })
+      const addr = [attr(a, 'ADDRESS'), attr(a, 'CITY'), attr(a, 'STATE')].filter(Boolean).join(', ')
+      const name = attr(a, 'NAME') || attr(a, 'ADDRESSBUILDINGNAME') || `${kind} (name not in dataset)`
+      const oid = attr(a, 'PERMANENT_IDENTIFIER') || attr(a, 'OBJECTID')
+      out.push({ id: oid ? `${oid}` : `${g.y.toFixed(5)},${g.x.toFixed(5)}`, name, kind, address: addr, lat: g.y, lng: g.x })
     }
     if (!j.exceededTransferLimit || feats.length === 0) break
     offset += feats.length
@@ -83,20 +94,39 @@ async function queryLayer(layerId: number, kind: string, center: LatLng, radiusK
   return out
 }
 
-/** Fetch every facility of a category inside the bounding box of the circle (primary layer id, alternate on failure). */
+/**
+ * Fetch every facility of a category inside the bounding box of the circle. The service publishes each layer
+ * twice (Labels group / Features group). Both copies are queried and merged (duplicates removed by identifier or
+ * by name + ~10 m position) so a sparse or label-only copy can't hide structures that the other copy has.
+ */
 export async function fetchFacilities(
   cat: FacilityCategory, center: LatLng, radiusKm: number, signal?: AbortSignal,
 ): Promise<RawFacility[]> {
-  const all: RawFacility[] = []
+  const merged = new Map<string, RawFacility>()
+  const keyOf = (f: RawFacility) => `${f.name.toLowerCase()}|${f.lat.toFixed(4)}|${f.lng.toFixed(4)}`
+  let lastErr: unknown = null, anyOk = false
   for (const l of FACILITY_CATEGORIES[cat].layers) {
-    try {
-      all.push(...(await queryLayer(l.id, l.kind, center, radiusKm, signal)))
-    } catch (e) {
-      if (signal?.aborted) throw e
-      all.push(...(await queryLayer(l.alt, l.kind, center, radiusKm, signal)))
+    for (const id of [l.id, l.alt]) {
+      try {
+        const rows = await queryLayer(id, l.kind, center, radiusKm, signal)
+        anyOk = true
+        facilityDiagnostics[`${cat}/layer ${id}`] = `${rows.length} features`
+        for (const r of rows) {
+          const k = keyOf(r)
+          const prev = merged.get(k)
+          // prefer a record that has a real name over one with the placeholder
+          if (!prev || (/name not in dataset/.test(prev.name) && !/name not in dataset/.test(r.name))) merged.set(k, r)
+        }
+      } catch (e) {
+        if (signal?.aborted) throw e
+        lastErr = e
+        facilityDiagnostics[`${cat}/layer ${id}`] = `failed: ${(e as Error).message}`
+      }
     }
   }
-  return all
+  if (!anyOk && lastErr) throw lastErr
+  console.info('[facilities]', cat, facilityDiagnostics)
+  return [...merged.values()]
 }
 
 export interface FacilitySummary {
