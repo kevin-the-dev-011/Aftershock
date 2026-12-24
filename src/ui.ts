@@ -27,13 +27,18 @@ export function mmiColor(mmi: number): string {
   if (mmi < 9) return '#dc2626'
   return '#7f1d1d'
 }
+/** Risk-of-collapse bands (percent). Same colours as before, new thresholds. */
+export const COLLAPSE_BANDS = [
+  { max: 1.5, color: '#22c55e', label: 'Negligible', range: '< 1.5%' },
+  { max: 3, color: '#eab308', label: 'Moderate', range: '1.5–2.99%' },
+  { max: 4.5, color: '#f97316', label: 'Significant', range: '3.0–4.49%' },
+  { max: 6, color: '#ef4444', label: 'Severe', range: '4.5–5.99%' },
+  { max: Infinity, color: '#b91c1c', label: 'Critical', range: '≥ 6%' },
+] as const
 export function dmgColor(pct: number): string {
-  if (pct < 0.3) return '#22c55e'
-  if (pct < 5) return '#84cc16'
-  if (pct < 15) return '#eab308'
-  if (pct < 40) return '#f97316'
-  if (pct < 65) return '#ef4444'
-  return '#b91c1c'
+  // compare on the value as displayed (2 decimals) so 1.499 -> 1.50 falls in the Moderate band
+  const v = Math.round(pct * 100) / 100
+  return (COLLAPSE_BANDS.find((b) => v < b.max) ?? COLLAPSE_BANDS[4]).color
 }
 export const ALERT_COLORS = { green: '#22c55e', yellow: '#eab308', orange: '#f97316', red: '#dc2626' } as const
 

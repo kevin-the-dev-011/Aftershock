@@ -18,8 +18,10 @@ import {
   FACILITY_CATEGORIES, analyseFacilities, facilityRadiusKm, fetchFacilities, type FacilityCategory, type FacilityImpact,
 } from './science/facilities.ts'
 import { FacilityIcon, FacilityPanel, type FacilityState } from './FacilityUI.tsx'
+import GbPanel from './GbPanel.tsx'
+import { loadGbModel, type GbModel } from './science/gb.ts'
 import {
-  ALERT_COLORS, MAP_STYLE, circleGeoJSON, dmgColor, formatArea, formatCount, formatDuration, formatUsd,
+  ALERT_COLORS, COLLAPSE_BANDS, MAP_STYLE, circleGeoJSON, dmgColor, formatArea, formatCount, formatDuration, formatUsd,
   magnitudeCategory, mmiColor, mono,
 } from './ui.ts'
 
@@ -127,7 +129,9 @@ export default function App() {
   const [selFac, setSelFac] = useState<{ cat: FacilityCategory; id: string } | null>(null)
   const facRun = useRef(0)
 
+  const [gbModel, setGbModel] = useState<GbModel | null>(null)
   useEffect(() => { loadFaults().then(setFaults).catch(() => setFaultsMissing(true)) }, [])
+  useEffect(() => { loadGbModel().then(setGbModel) }, [])
 
   const resetOutputs = () => { facRun.current++; setFacOpen({}); setFacState({}); setSelFac(null); setResults(null); setShowInfra(false); setSelectedSite(null); setRecur(null); setRecurErr(null); setError(null) }
   const handleMapClick = useCallback((e: MapMouseEvent) => {
@@ -275,7 +279,7 @@ export default function App() {
                 if (!facOpen[cat] || st?.status !== 'done') return null
                 return st.data.items.map((f) => (
                   <Marker key={f.id} longitude={f.lng} latitude={f.lat} anchor="center">
-                    <button onClick={(e) => { e.stopPropagation(); selectFac(cat, selFac?.id === f.id ? null : f) }} title={`${f.name} — ${f.dmgPct.toFixed(1)}% damage`}
+                    <button onClick={(e) => { e.stopPropagation(); selectFac(cat, selFac?.id === f.id ? null : f) }} title={`${f.name} — ${f.dmgPct.toFixed(1)}% risk of collapse`}
                       style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0,
                         filter: selFac?.id === f.id ? 'drop-shadow(0 0 6px rgba(249,115,22,0.95))' : 'drop-shadow(0 1px 3px rgba(0,0,0,0.55))',
                         transform: selFac?.id === f.id ? 'scale(1.35)' : 'scale(1)', transition: 'transform 0.15s, filter 0.15s' }}>
@@ -313,10 +317,10 @@ export default function App() {
                 </div>
                 {(showInfra || anyFacOpen) && (
                   <div className="border-t border-border mt-3 pt-3">
-                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Site damage ratio</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Site risk of collapse</p>
                     <div className="space-y-1.5">
-                      {[['#22c55e', 'Negligible'], ['#eab308', 'Moderate'], ['#f97316', 'Significant'], ['#ef4444', 'Severe'], ['#b91c1c', 'Critical']].map(([c, l]) => (
-                        <div key={l} className="flex items-center gap-2"><div className="w-3 h-3 rounded-sm shrink-0" style={{ background: c }} /><span className="text-sm text-foreground">{l}</span></div>
+                      {COLLAPSE_BANDS.map((b) => (
+                        <div key={b.label} className="flex items-center gap-2"><div className="w-3 h-3 rounded-sm shrink-0" style={{ background: b.color }} /><span className="text-sm text-foreground">{b.label} <span className="text-xs text-muted-foreground">{b.range}</span></span></div>
                       ))}
                     </div>
                   </div>
@@ -460,6 +464,7 @@ export default function App() {
                         <p className="text-3xl font-black leading-none mt-1" style={{ color: '#f97316', ...mono }}>~{formatCount(results.injuries)}</p>
                         <p className="text-xs text-muted-foreground mt-1">{formatCount(results.injuriesRange.low)} – {formatCount(results.injuriesRange.high)} · ≈35 injured per death (PAGER has no injury model)</p>
                       </div>
+                      {gbModel && <div className="mt-3"><GbPanel model={gbModel} result={results} /></div>}
                       <p className="text-xs text-muted-foreground mt-2">Ranges are 80 % intervals of a lognormal loss distribution; real casualty counts can fall well outside them, especially for single-building failures.</p>
                     </div>
 
@@ -593,7 +598,8 @@ export default function App() {
                       <p><b className="text-foreground">Population:</b> 2020 Census block groups (TIGERweb), counted within the MMI ≥ IV–V footprint (max 250 km).</p>
                       <p><b className="text-foreground">Losses:</b> USGS PAGER empirical model (Jaiswal &amp; Wald 2010/2013), US parameters; GDP per capita {GDP_YEAR} (World Bank). PAGER alert colours follow its 1/100/1000-death and $1M/$100M/$1B thresholds.</p>
                       <p><b className="text-foreground">Generalisations:</b> time-of-day occupancy factor; injuries ≈ 35× deaths; coarse regional Vs30; infrastructure damage curve and inventory values are illustrative.</p>
-                      <p><b className="text-foreground">Facilities:</b> hospitals, fire/EMS and ambulance stations, police stations and city/town halls come live from The National Map Structures service (USGS). The nearest 25 are shown; damage is the generic MMI→damage-ratio curve at each location, not building-specific.</p>
+                      {gbModel && <p><b className="text-foreground">Machine learning:</b> a gradient-boosting model (scikit-learn, exported to JSON and run in your browser) learns corrections to PAGER's death estimate from {gbModel.training.events_used.toLocaleString()} real earthquakes in the USGS PAGER ExpoCat ({gbModel.training.years[0]}–{gbModel.training.years[1]}). Validated on held-out years and by grouped cross-validation against PAGER; metrics are shown in the ML panel. Source and code: ml/ folder.</p>}
+                      <p><b className="text-foreground">Facilities:</b> hospitals, fire/EMS and ambulance stations, police stations and city/town halls come live from The National Map Structures service (USGS). The nearest 25 are shown. “DoW Sites” are the centre points of DoD installations, ranges and training areas from the MIRTA service (boundaries are not used). Risk of collapse is a generic estimate from the shaking (MMI) at each location, assuming modern building codes, not building-specific.</p>
                       <p><b className="text-foreground">Not modelled:</b> building inventory, fires, tsunami, liquefaction/landslides, aftershocks, directivity, basin effects, response and healthcare capacity.</p>
                     </div>
                   )}

@@ -6,7 +6,8 @@ import { fitGR, decluster, roundMag, analyseRecurrence, completenessMag } from '
 import { nearestPlausibleFaults, parseFaults } from '../src/science/faults.ts'
 import { simulate, computeFromPopulation } from '../src/science/simulate.ts'
 import { estimatePopulation, fetchCensusBlockGroups } from '../src/science/population.ts'
-import { analyseFacilities, fetchFacilities, facilityRadiusKm } from '../src/science/facilities.ts'
+import { dmgColor } from '../src/ui.ts'
+import { analyseFacilities, fetchFacilities, facilityRadiusKm, FACILITY_CATEGORIES } from '../src/science/facilities.ts'
 import { makeRupture } from '../src/science/gmpe.ts'
 
 let n = 0
@@ -164,6 +165,23 @@ await t('facilities: query params, paging, alt-layer fallback, nearest-N + damag
     assert.equal(sum.items.length, 2); assert.ok(sum.items[0].distKm <= sum.items[1].distKm)
     assert.ok(sum.items[0].dmgPct >= sum.items[1].dmgPct && sum.totalFound >= 3)
     assert.equal(facilityRadiusKm(5), 25); assert.equal(facilityRadiusKm(500), 100)
+  } finally { globalThis.fetch = orig }
+})
+
+await t('risk-of-collapse colour bands + DoW Sites uses the MIRTA point layer only', async () => {
+  const c = { neg: '#22c55e', mod: '#eab308', sig: '#f97316', sev: '#ef4444', crit: '#b91c1c' }
+  const cases: [number, string][] = [[0, c.neg], [1.49, c.neg], [1.5, c.mod], [2.99, c.mod], [3, c.sig], [4.49, c.sig], [4.5, c.sev], [5.99, c.sev], [6, c.crit], [40, c.crit]]
+  for (const [v, col] of cases) assert.equal(dmgColor(v), col, `pct ${v}`)
+  assert.equal(Object.keys(FACILITY_CATEGORIES)[0], 'dow')
+  const orig = globalThis.fetch; const urls: string[] = []
+  globalThis.fetch = (async (u: string) => {
+    urls.push(u)
+    return new Response(JSON.stringify({ features: [{ attributes: { objectid: 1, SITE_NAME: 'Fort Test', COMPONENT: 'Army', STATE_TERR: 'CA' }, geometry: { x: -118.2, y: 34.05 } }] }))
+  }) as any
+  try {
+    const raw = await fetchFacilities('dow', { lat: 34.05, lng: -118.25 }, 50)
+    assert.ok(urls.every((u) => u.startsWith('https://services7.arcgis.com/n1YM8pTrFmm7L4hs/arcgis/rest/services/mirta/FeatureServer/0/query')), 'only layer 0 (points)')
+    assert.equal(raw.length, 1); assert.equal(raw[0].name, 'Fort Test'); assert.ok(raw[0].kind.includes('Army')); assert.ok(raw[0].address.includes('CA'))
   } finally { globalThis.fetch = orig }
 })
 

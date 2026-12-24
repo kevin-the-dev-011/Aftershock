@@ -23,6 +23,15 @@ export function FacilityIcon({ cat, color, size = 18 }: { cat: FacilityCategory;
         <path d="m12 6.6 1.5 3.1 3.4.5-2.5 2.4.6 3.4-3-1.6-3 1.6.6-3.4-2.5-2.4 3.4-.5z" fill={color} />
       </>
     ),
+    // sword: blade pointing up-right, crossguard, grip and pommel
+    dow: (
+      <g transform="rotate(45 12 12)">
+        <path d="M12 0.8 14.4 4V14.2H9.6V4z" fill={color} {...s} strokeWidth={1} />
+        <rect x="5.8" y="14.2" width="12.4" height="2.4" rx="1.1" fill={color} {...s} strokeWidth={1} />
+        <rect x="10.7" y="16.6" width="2.6" height="4.2" fill={color} {...s} strokeWidth={1} />
+        <circle cx="12" cy="21.9" r="1.6" fill={color} {...s} strokeWidth={1} />
+      </g>
+    ),
     // town hall: pediment, columns, base
     cityhalls: (
       <>
@@ -52,6 +61,7 @@ export function FacilityPanel({
   cat: FacilityCategory; title: string; open: boolean; state?: FacilityState
   selectedId: string | null; onToggle: () => void; onSelect: (f: FacilityImpact | null) => void; onRetry: () => void
 }) {
+  const src = cat === 'dow' ? 'the DoD MIRTA service' : 'The National Map'
   const data = state?.status === 'done' ? state.data : null
   const selected = data?.items.find((i) => i.id === selectedId) ?? null
   return (
@@ -71,22 +81,22 @@ export function FacilityPanel({
 
       {open && state?.status === 'loading' && (
         <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted rounded-lg px-3 py-2">
-          <Loader2 className="w-3.5 h-3.5 animate-spin" />Loading from The National Map…
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />Loading from {src}…
         </div>
       )}
       {open && state?.status === 'error' && (
         <div className="rounded-xl border border-border p-3 space-y-2">
-          <p className="text-xs text-destructive">Could not load this layer from The National Map ({state.message}).</p>
+          <p className="text-xs text-destructive">Could not load this layer from {src} ({state.message}).</p>
           <button onClick={onRetry} className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border hover:bg-muted">Retry</button>
         </div>
       )}
       {open && data && (
         data.items.length === 0 ? (
-          <p className="text-xs text-muted-foreground rounded-xl border border-border p-3">None found within {data.radiusKm.toFixed(0)} km of the epicenter in the national dataset.</p>
+          <p className="text-xs text-muted-foreground rounded-xl border border-border p-3">None found within {data.radiusKm.toFixed(0)} km of the epicenter in the dataset.</p>
         ) : (
           <div className="rounded-xl border border-border overflow-hidden">
             <div className="px-4 py-2.5 bg-muted/40 border-b border-border text-xs text-muted-foreground">
-              Nearest {data.items.length} of {data.totalFound} within {data.radiusKm.toFixed(0)} km · {data.mmi7Plus} at MMI ≥ VII · mean damage {data.meanDmgPct.toFixed(1)}%
+              Nearest {data.items.length} of {data.totalFound} within {data.radiusKm.toFixed(0)} km · mean risk of collapse {data.meanDmgPct.toFixed(1)}%
             </div>
             <div className="max-h-60 overflow-y-auto divide-y divide-border">
               {data.items.map((f) => (
@@ -118,7 +128,7 @@ export function FacilityPanel({
           </div>
           <div className="grid grid-cols-3 gap-2">
             {[
-              { label: 'Damage', value: `${selected.dmgPct.toFixed(1)}%`, color: dmgColor(selected.dmgPct) },
+              { label: 'Risk of collapse', value: `${selected.dmgPct.toFixed(1)}%`, color: dmgColor(selected.dmgPct) },
               { label: 'MMI', value: selected.mmi.toFixed(1) },
               { label: 'PGA', value: `${selected.pga.toFixed(2)}g` },
             ].map(({ label, value, color }) => (
@@ -128,7 +138,7 @@ export function FacilityPanel({
               </div>
             ))}
           </div>
-          <p className="text-[11px] text-muted-foreground">{selected.distKm.toFixed(1)} km from epicenter. Damage is a generic MMI→damage-ratio estimate for the location, not an assessment of this building.</p>
+          <p className="text-[11px] text-muted-foreground">{selected.distKm.toFixed(1)} km from epicenter. Risk of collapse is a generic estimate from the shaking intensity (MMI) at this location, assuming modern building codes. It is not an assessment of this specific building.</p>
         </div>
       )}
     </div>

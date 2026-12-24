@@ -13,12 +13,16 @@ import { type LatLng, bboxAround, haversineKm } from './geo.ts'
 import type { RuptureModel } from './gmpe.ts'
 import { damageRatioAt, mmiAt } from './simulate.ts'
 
-export type FacilityCategory = 'hospitals' | 'ems' | 'police' | 'cityhalls'
+export type FacilityCategory = 'dow' | 'hospitals' | 'ems' | 'police' | 'cityhalls'
 
 export const STRUCTURES_URL = 'https://carto.nationalmap.gov/arcgis/rest/services/structures/MapServer'
 
-interface LayerDef { id: number; alt: number; kind: string }
+/** Military Installations, Ranges and Training Areas (MIRTA) "DoD Sites - Point" layer. Only the site centre points (layer 0) are used, never the boundary polygons (layer 1). */
+export const MIRTA_URL = 'https://services7.arcgis.com/n1YM8pTrFmm7L4hs/arcgis/rest/services/mirta/FeatureServer'
+
+interface LayerDef { id: number; alt: number; kind: string; url?: string }
 export const FACILITY_CATEGORIES: Record<FacilityCategory, { title: string; layers: LayerDef[] }> = {
+  dow: { title: 'DoW Sites', layers: [{ id: 0, alt: 0, kind: 'DoW site (centre point)', url: MIRTA_URL }] },
   hospitals: { title: 'Hospitals & Medical Centers', layers: [{ id: 14, alt: 49, kind: 'Hospital / medical center' }] },
   ems: {
     title: 'EMS',
@@ -64,7 +68,7 @@ function attr(a: Record<string, unknown>, key: string): string {
 /** Per-layer counts from the most recent load, printed to the browser console for debugging. */
 export const facilityDiagnostics: Record<string, string> = {}
 
-async function queryLayer(layerId: number, kind: string, center: LatLng, radiusKm: number, signal?: AbortSignal): Promise<RawFacility[]> {
+async function queryLayer(baseUrl: string, layerId: number, kind: string, center: LatLng, radiusKm: number, signal?: AbortSignal): Promise<RawFacility[]> {
   const bb = bboxAround(center, radiusKm)
   const out: RawFacility[] = []
   let offset = 0
@@ -78,15 +82,16 @@ async function queryLayer(layerId: number, kind: string, center: LatLng, radiusK
       returnGeometry: 'true',
       resultOffset: String(offset), resultRecordCount: '1000', f: 'json',
     })
-    const j = await getJson(`${STRUCTURES_URL}/${layerId}/query?${qs}`, signal)
+    const j = await getJson(`${baseUrl}/${layerId}/query?${qs}`, signal)
     const feats: any[] = j.features ?? []
     for (const f of feats) {
       const g = f.geometry, a = f.attributes ?? {}
       if (!g || !Number.isFinite(g.x) || !Number.isFinite(g.y)) continue
-      const addr = [attr(a, 'ADDRESS'), attr(a, 'CITY'), attr(a, 'STATE')].filter(Boolean).join(', ')
-      const name = attr(a, 'NAME') || attr(a, 'ADDRESSBUILDINGNAME') || `${kind} (name not in dataset)`
+      const addr = [attr(a, 'ADDRESS'), attr(a, 'CITY'), attr(a, 'STATE') || attr(a, 'STATE_TERR') || attr(a, 'STATENAMECODE')].filter(Boolean).join(', ')
+      const name = attr(a, 'NAME') || attr(a, 'SITE_NAME') || attr(a, 'SITENAME') || attr(a, 'ADDRESSBUILDINGNAME') || `${kind} (name not in dataset)`
       const oid = attr(a, 'PERMANENT_IDENTIFIER') || attr(a, 'OBJECTID')
-      out.push({ id: oid ? `${oid}` : `${g.y.toFixed(5)},${g.x.toFixed(5)}`, name, kind, address: addr, lat: g.y, lng: g.x })
+      const comp = attr(a, 'COMPONENT') || attr(a, 'SITEREPORTINGCOMPONENT')
+      out.push({ id: oid ? `${baseUrl === STRUCTURES_URL ? '' : 'm'}${oid}` : `${g.y.toFixed(5)},${g.x.toFixed(5)}`, name, kind: comp ? `${kind} · ${comp}` : kind, address: addr, lat: g.y, lng: g.x })
     }
     if (!j.exceededTransferLimit || feats.length === 0) break
     offset += feats.length
@@ -106,9 +111,10 @@ export async function fetchFacilities(
   const keyOf = (f: RawFacility) => `${f.name.toLowerCase()}|${f.lat.toFixed(4)}|${f.lng.toFixed(4)}`
   let lastErr: unknown = null, anyOk = false
   for (const l of FACILITY_CATEGORIES[cat].layers) {
-    for (const id of [l.id, l.alt]) {
+    const base = l.url ?? STRUCTURES_URL
+    for (const id of new Set([l.id, l.alt])) {
       try {
-        const rows = await queryLayer(id, l.kind, center, radiusKm, signal)
+        const rows = await queryLayer(base, id, l.kind, center, radiusKm, signal)
         anyOk = true
         facilityDiagnostics[`${cat}/layer ${id}`] = `${rows.length} features`
         for (const r of rows) {
