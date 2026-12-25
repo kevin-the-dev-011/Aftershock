@@ -518,19 +518,6 @@ export default function App() {
                       )}
                     </div>
 
-                    {/* Faults */}
-                    <div className="rounded-xl border border-border p-4 space-y-2">
-                      <div className="flex items-center justify-between"><SectionLabel>Faults that could host M{magnitude.toFixed(1)}</SectionLabel><Route className="w-4 h-4 text-muted-foreground" /></div>
-                      {faultsMissing && <p className="text-xs text-muted-foreground">Fault dataset not bundled in this build (see README: export faults.json from your parquet file).</p>}
-                      {faults && nearFaults.length === 0 && <p className="text-xs text-muted-foreground">No mapped fault within 300 km is long enough to host this magnitude (Wells &amp; Coppersmith 1994).</p>}
-                      {nearFaults.map(({ fault, distanceKm, maxMagnitude }) => (
-                        <div key={fault.id} className="flex items-start justify-between gap-2 text-sm">
-                          <div className="min-w-0"><p className="font-medium text-foreground truncate">{fault.name}</p><p className="text-xs text-muted-foreground">{fault.lengthKm.toFixed(0)} km · {fault.slipSense || fault.style}{fault.slipRate != null ? ` · ${fault.slipRate} mm/yr` : ''}</p></div>
-                          <div className="text-right shrink-0"><p className="font-bold tabular-nums" style={mono}>{distanceKm.toFixed(0)} km</p><p className="text-xs text-muted-foreground">Mmax {maxMagnitude.toFixed(1)}</p></div>
-                        </div>
-                      ))}
-                    </div>
-
                     <div className="border-t border-border" />
                     <div className="space-y-3">
                       <button onClick={() => setShowInfra((v) => !v)} className={`w-full flex items-center justify-between p-4 rounded-xl border-2 transition-all text-base font-semibold ${showInfra ? 'border-orange-300 dark:border-orange-700 bg-orange-50 dark:bg-orange-950/30 text-orange-700 dark:text-orange-400' : 'border-border hover:border-foreground/20 text-foreground hover:bg-muted'}`}>
