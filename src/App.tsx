@@ -1,7 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react'
-import Map, { Marker, Source, Layer } from 'react-map-gl/maplibre'
-import type { MapRef, MapMouseEvent } from 'react-map-gl/maplibre'
+import Map, { Marker, Source, Layer } from 'react-map-gl/maplibre' 
+import type { MapRef, MapMouseEvent } from 'react-map-gl/maplibre' 
 import {
   Activity, AlertTriangle, ChevronRight, Crosshair, Database, Layers, MapPin, Moon, Shield, Sun, X, Zap, BookOpen, Waves, Route,
 } from 'lucide-react'
@@ -12,13 +12,13 @@ import { getVs30, nehrpClass, vs30Region } from './science/vs30.ts'
 import { ruptureDurationSec } from './science/rupture.ts'
 import { INDOOR_SHARE, TIME_OF_DAY_LABELS, type TimeOfDay, GDP_YEAR, fatalityRate } from './science/loss.ts'
 import { analyseRecurrence, type RecurrenceResult } from './science/recurrence.ts'
-import { loadFaults, nearestPlausibleFaults, type Fault, type FaultMatch } from './science/faults.ts'
-import { infrastructureData, type InfrastructureSite } from './data/infrastructure.ts'
+import { loadFaults, nearestPlausibleFaults, type Fault, type FaultMatch } from './science/faults.ts' 
+import { infrastructureData, type InfrastructureSite } from './data/infrastructure.ts' 
 import {
   FACILITY_CATEGORIES, analyseFacilities, facilityRadiusKm, fetchFacilities, type FacilityCategory, type FacilityImpact,
 } from './science/facilities.ts'
 import { FacilityIcon, FacilityPanel, type FacilityState } from './FacilityUI.tsx'
-import GbPanel from './GbPanel.tsx'
+import GbPanel from './GbPanel.tsx' 
 import { loadGbModel, type GbModel } from './science/gb.ts'
 import {
   ALERT_COLORS, COLLAPSE_BANDS, MAP_STYLE, circleGeoJSON, dmgColor, formatArea, formatCount, formatDuration, formatUsd,
@@ -87,7 +87,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   return <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{children}</p>
 }
 
-function AlertPill({ level }: { level: keyof typeof ALERT_COLORS }) {
+function AlertPill({ level }: { level: keyof typeof ALERT_COLORS }) { 
   return (
     <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase rounded-full px-2 py-0.5 text-white" style={{ background: ALERT_COLORS[level] }}>
       PAGER {level}
@@ -113,9 +113,9 @@ export default function App() {
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('2am')
   const [isSimulating, setIsSimulating] = useState(false)
   const [isShaking, setIsShaking] = useState(false)
-  const [status, setStatus] = useState<string | null>(null)
+  const [status, setStatus] = useState<string | null>(null) 
   const [error, setError] = useState<string | null>(null)
-  const [results, setResults] = useState<SimResult | null>(null)
+  const [results, setResults] = useState<SimResult | null>(null) 
   const [showInfra, setShowInfra] = useState(false)
   const [selectedSite, setSelectedSite] = useState<InfraDamage | null>(null)
   const [showMethods, setShowMethods] = useState(false)
@@ -155,7 +155,7 @@ export default function App() {
       if (remaining > 0) await new Promise((res) => setTimeout(res, remaining))
       setResults(r)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Simulation failed')
+      setError(e instanceof Error ? e.message : 'Simulation failed')  
     } finally {
       setStatus(null); setIsSimulating(false)
     }
