@@ -43,7 +43,7 @@ export default function GbPanel({ model, result }: { model: GbModel; result: Sim
         <p className="text-xs font-bold text-violet-700 dark:text-violet-300 uppercase tracking-wide flex items-center gap-1.5">
           <Brain className="w-3.5 h-3.5" />ML estimate · gradient boosting
         </p>
-        <span className="text-[11px] font-semibold text-violet-700/80 dark:text-violet-300/80">beta</span>
+        <span className="text-[11px] font-semibold text-violet-700/80 dark:text-violet-300/80">Deaths</span>
       </div>
       <p className="text-3xl font-black text-violet-700 dark:text-violet-300 leading-none" style={mono}>~{formatCount(est.deaths * tod)}</p>
       <p className="text-xs text-violet-700/80 dark:text-violet-300/80">
