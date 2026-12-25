@@ -232,7 +232,7 @@ export default function App() {
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-primary flex items-center justify-center shrink-0"><Activity className="w-4 h-4 text-white" /></div>
             <div>
-              <p className="font-bold text-base text-foreground leading-none">Seismic Simulator</p>
+              <p className="font-bold text-base text-foreground leading-none">Aftershock</p>
               <p className="text-xs text-muted-foreground mt-0.5">NGA-West2 ground motion · USGS PAGER losses · Census 2020 population</p>
             </div>
           </div>
